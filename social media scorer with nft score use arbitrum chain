@@ -1,0 +1,90 @@
+
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+
+contract SocialScoreNFT is ERC721URIStorage, Ownable {
+
+    uint256 public nextTokenId = 1;
+    uint256 public minimumScore = 100;
+
+    address public scorer;
+
+    mapping(address => uint256) public socialScore;
+    mapping(address => bool) public hasMinted;
+    mapping(uint256 => uint256) public nftScore;
+
+    event ScoreUpdated(address indexed user, uint256 score);
+    event NFTMinted(address indexed user, uint256 tokenId, uint256 score);
+
+    constructor() ERC721("SocialScore NFT", "SSNFT")
+        Ownable(msg.sender) {
+        scorer = msg.sender;
+    }
+
+    modifier onlyScorer() {
+        require(msg.sender == scorer, "Not authorized scorer");
+        _;
+    }
+
+    function setScorer(address newScorer) external onlyOwner {
+        require(newScorer != address(0), "Invalid address");
+        scorer = newScorer;
+    }
+
+    // Backend updates social media score
+    function updateScore(
+        address user,
+        uint256 score
+    ) external onlyScorer {
+
+        require(score <= 1000, "Maximum score is 1000");
+
+        socialScore[user] = score;
+
+        emit ScoreUpdated(user, score);
+    }
+
+    // User mints reputation NFT
+    function mintNFT(
+        string memory metadataURI
+    ) external {
+
+        require(socialScore[msg.sender] >= minimumScore, "Score too low");
+        require(!hasMinted[msg.sender], "Already minted");
+
+        uint256 tokenId = nextTokenId++;
+
+        _safeMint(msg.sender, tokenId);
+        _setTokenURI(tokenId, metadataURI);
+
+        nftScore[tokenId] = socialScore[msg.sender];
+        hasMinted[msg.sender] = true;
+
+        emit NFTMinted(
+            msg.sender,
+            tokenId,
+            socialScore[msg.sender]
+        );
+    }
+
+    // Check NFT reputation
+    function getUserScore(
+        address user
+    ) external view returns (uint256) {
+        return socialScore[user];
+    }
+
+    function getNFTScore(
+        uint256 tokenId
+    ) external view returns (uint256) {
+        return nftScore[tokenId];
+    }
+
+    function setMinimumScore(uint256 newScore) external onlyOwner {
+        require(newScore <= 1000, "Invalid score");
+        minimumScore = newScore;
+    }
+}
